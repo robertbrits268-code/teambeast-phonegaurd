@@ -465,13 +465,14 @@ private fun PanicScreen(
         }
 
         item {
-            Text("3 WhatsApp Contacts (SA 083... or 27...)", fontWeight = FontWeight.SemiBold)
+            Text("3 WhatsApp Contacts (SA 083... or 27...)", fontWeight = FontWeight.Black, color = Color(0xFF0096FF), style = MaterialTheme.typography.titleMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(color = Color(0xFF0096FF), blurRadius = 18f)))
             Spacer(modifier = Modifier.height(6.dp))
             (0 until 3).forEach { i ->
                 OutlinedTextField(
                     value = waInputs[i],
                     onValueChange = { waInputs[i] = it; saved = false },
-                    label = { Text("WhatsApp Contact ${i + 1}") },
+                    label = { Text("WhatsApp Contact ${i + 1}", color = Color(0xFF0096FF)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF0096FF), unfocusedBorderColor = Color(0xFF0096FF), focusedLabelColor = Color(0xFF0096FF), unfocusedLabelColor = Color(0xFF0096FF), focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Color(0xFF0096FF)),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 )
@@ -479,14 +480,15 @@ private fun PanicScreen(
         }
 
         item {
-            Text("3 Telegram Chat IDs (Automatic Alerts)", fontWeight = FontWeight.SemiBold)
+            Text("3 Telegram Chat IDs (Automatic Alerts)", fontWeight = FontWeight.Black, color = Color(0xFF0096FF), style = MaterialTheme.typography.titleMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(color = Color(0xFF0096FF), blurRadius = 18f)))
             Text("Contacts tap /start on your Telegram bot once to get their numeric Chat ID.", style = MaterialTheme.typography.bodySmall)
             Spacer(modifier = Modifier.height(6.dp))
             (0 until 3).forEach { i ->
                 OutlinedTextField(
                     value = tgInputs[i],
                     onValueChange = { tgInputs[i] = it; saved = false },
-                    label = { Text("Telegram Chat ID ${i + 1}") },
+                    label = { Text("Telegram Chat ID ${i + 1}", color = Color(0xFF0096FF)) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF0096FF), unfocusedBorderColor = Color(0xFF0096FF), focusedLabelColor = Color(0xFF0096FF), unfocusedLabelColor = Color(0xFF0096FF), focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Color(0xFF0096FF)),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 )
@@ -512,7 +514,9 @@ private fun SimGuardCard() {
             val subs = sm?.activeSubscriptionInfoList ?: emptyList()
             simCount = subs.size
             carrier = subs.joinToString(" + ") { it.carrierName?.toString() ?: "SIM" }
-            val raw = subs.joinToString("|") { it.iccId ?: "" }
+            val raw = subs.joinToString("|") { s ->
+                listOf(s.iccId ?: "", s.subscriptionId.toString(), s.carrierName?.toString() ?: "", s.displayName?.toString() ?: "", s.mccString ?: "", s.mncString ?: "", s.simSlotIndex.toString(), s.countryIso ?: "").joinToString(":")
+            }
             if (raw.isNotBlank()) currentHash = MessageDigest.getInstance("SHA-256")
                 .digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
         }
@@ -552,7 +556,10 @@ private fun SimGuardCard() {
                     if (!hasPerm) permLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                     else if (currentHash.isNotEmpty()) {
                         prefs.edit().putString("sim_hash", currentHash).putString("carrier", carrier).apply()
+                        android.widget.Toast.makeText(context, "SIM GUARD ARMED", android.widget.Toast.LENGTH_SHORT).show()
                         refresh++
+                    } else {
+                        android.widget.Toast.makeText(context, "SIM read failed - check Phone permission", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
             ) {
@@ -668,7 +675,7 @@ private fun RemoteCommandCard() {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (granted) "REMOTE COMMANDS ARMED ✓" else "REMOTE COMMANDS • OFF", fontWeight = FontWeight.Bold, color = accent)
             Text(
-                "From any phone, SMS this phone:\nBEAST1234 LOCK  → locks phone\nBEAST1234 LOCATE  → SMS back GPS location\nRemote v2",
+                "From any phone, SMS this phone:\nBEAST1234 LOCK  → locks phone\nBEAST1234 LOCATE  → SMS back GPS location\nRemote v2 • SIM fix",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFD7EFE4)
             )
             if (!granted) {
@@ -750,26 +757,77 @@ private fun BeastRadar(active: Boolean) {
         animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Restart),
         label = "sweep"
     )
+    val angle2 by transition.animateFloat(
+        initialValue = 360f, targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep2"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+        label = "pulse"
+    )
     val main = if (active) Color(0xFFFF1744) else Color(0xFF00E676)
-    Box(modifier = Modifier.size(240.dp), contentAlignment = Alignment.Center) {
+    val second = if (active) Color(0xFFFF9100) else Color(0xFF00E5FF)
+    Box(modifier = Modifier.size(260.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val c = center; val r = size.minDimension / 2f
             drawCircle(Color(0xFF021A10), radius = r, center = c)
+            // outer glow rings
+            drawCircle(main.copy(alpha = 0.18f), radius = r * 0.99f, center = c, style = Stroke(width = 10f))
+            drawCircle(second.copy(alpha = 0.12f), radius = r * 0.86f, center = c, style = Stroke(width = 8f))
+            // layer 1 rings
             listOf(1f, 0.72f, 0.46f, 0.22f).forEach { f ->
-                drawCircle(main.copy(alpha = 0.85f), radius = r * f, center = c, style = Stroke(width = 3f))
+                drawCircle(main.copy(alpha = 0.9f), radius = r * f, center = c, style = Stroke(width = 3f))
+            }
+            // layer 2 rings, offset between layer 1
+            listOf(0.86f, 0.59f, 0.34f).forEach { f ->
+                drawCircle(second.copy(alpha = 0.55f), radius = r * f, center = c, style = Stroke(width = 2f))
             }
             drawLine(main.copy(alpha = 0.5f), Offset(c.x - r, c.y), Offset(c.x + r, c.y), strokeWidth = 2f)
             drawLine(main.copy(alpha = 0.5f), Offset(c.x, c.y - r), Offset(c.x, c.y + r), strokeWidth = 2f)
-            // sweep trail
-            for (i in 0 until 28) {
-                val a = (angle - i * 2.2f) * PI.toFloat() / 180f
+            // rotating outer tick ring (counter-rotating)
+            for (i in 0 until 72) {
+                val a = (angle2 + i * 5f) * PI.toFloat() / 180f
+                val long = i % 6 == 0
+                val r1 = r * if (long) 0.90f else 0.94f
                 drawLine(
-                    main.copy(alpha = (1f - i / 28f) * 0.75f), c,
+                    second.copy(alpha = if (long) 0.95f else 0.45f),
+                    Offset(c.x + cos(a) * r1, c.y + sin(a) * r1),
+                    Offset(c.x + cos(a) * r, c.y + sin(a) * r),
+                    strokeWidth = if (long) 4f else 2f
+                )
+            }
+            // expanding pulse ring
+            drawCircle(main.copy(alpha = (1f - pulse) * 0.5f), radius = r * pulse, center = c, style = Stroke(width = 3f))
+            // layer 2 sweep, counter-rotating, inner radius
+            for (i in 0 until 22) {
+                val a = (angle2 + i * 2.4f) * PI.toFloat() / 180f
+                drawLine(
+                    second.copy(alpha = (1f - i / 22f) * 0.55f), c,
+                    Offset(c.x + cos(a) * r * 0.72f, c.y + sin(a) * r * 0.72f), strokeWidth = 4f
+                )
+            }
+            // layer 1 sweep trail, full radius
+            for (i in 0 until 36) {
+                val a = (angle - i * 2.0f) * PI.toFloat() / 180f
+                drawLine(
+                    main.copy(alpha = (1f - i / 36f) * 0.8f), c,
                     Offset(c.x + cos(a) * r, c.y + sin(a) * r), strokeWidth = 5f
                 )
             }
+            // blips that light up when sweep passes
+            listOf(40f to 0.62f, 155f to 0.80f, 250f to 0.50f, 320f to 0.68f).forEach { (deg, f) ->
+                var diff = (angle - deg) % 360f; if (diff < 0f) diff += 360f
+                val glow = if (diff < 90f) 1f - diff / 90f else 0f
+                val a = deg * PI.toFloat() / 180f
+                val p = Offset(c.x + cos(a) * r * f, c.y + sin(a) * r * f)
+                drawCircle(main.copy(alpha = 0.25f + glow * 0.75f), radius = 5f + glow * 6f, center = p)
+                drawCircle(Color.White.copy(alpha = glow), radius = 3f, center = p)
+            }
             drawCircle(Color.White, radius = 7f, center = c)
-            drawCircle(main, radius = 12f, center = c, style = Stroke(width = 3f))
+            drawCircle(main, radius = 13f, center = c, style = Stroke(width = 3f))
+            drawCircle(second.copy(alpha = 0.8f), radius = 19f, center = c, style = Stroke(width = 2f))
         }
         Text(if (active) "PANIC LIVE" else "CLEAR", color = main, fontWeight = FontWeight.Black, fontSize = 15.sp)
     }
@@ -787,7 +845,7 @@ private fun SecurityScreen(
     onOpenAction: (FindingAction) -> Unit,
     onShareSummary: () -> Unit
 ) {
-    LazyColumn(modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF073B6B), Color(0xFF07111C), Color(0xFF021A10)))), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF00E676), Color(0xFF065F46), Color(0xFF021A10), Color(0xFF00C853)))), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BeastLogo() }
         if (isScanning) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
         if (report != null) {
@@ -798,7 +856,7 @@ private fun SecurityScreen(
                     SecurityReport.Level.AT_RISK -> MaterialTheme.colorScheme.tertiaryContainer
                     SecurityReport.Level.COMPROMISED -> MaterialTheme.colorScheme.errorContainer
                 }
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), border = BorderStroke(1.dp, Color(0xFF0096FF))) {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), border = BorderStroke(2.dp, Color(0xFF00E676))) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(report.level.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -830,16 +888,16 @@ private fun SecurityScreen(
             val sevColor = when (f.severity.label.uppercase()) {
                 "HIGH", "CRITICAL" -> Color(0xFFFF1744)
                 "MEDIUM" -> Color(0xFFFF9100)
-                else -> Color(0xFF0096FF)
+                else -> Color(0xFF00E676)
             }
             var showAllApps by remember(f.id) { mutableStateOf(false) }
-            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A)), border = BorderStroke(1.dp, sevColor)) {
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF04241A)), border = BorderStroke(2.dp, Color(0xFF00E676))) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Surface(color = sevColor, shape = MaterialTheme.shapes.small) {
                         Text(f.severity.label.uppercase(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.Black)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(f.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(f.title, style = MaterialTheme.typography.titleMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(color = Color(0xFF00E676), blurRadius = 14f)), fontWeight = FontWeight.Black, color = Color.White)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(f.detail, style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(4.dp))
