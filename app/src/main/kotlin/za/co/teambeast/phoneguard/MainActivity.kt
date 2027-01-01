@@ -6,9 +6,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.content.Context
 import android.provider.Settings
+import android.telephony.SubscriptionManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,6 +96,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -334,7 +338,7 @@ private fun PanicScreen(
     var saved by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF073B6B), Color(0xFF07111C), Color(0xFF021A10)))),
+        modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF064E2E), Color(0xFF021A10), Color(0xFF010D07)))),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -367,6 +371,8 @@ private fun PanicScreen(
                 }
             }
         }
+
+        item { SimGuardCard() }
 
         if (hasCam && !panicState.isActive) {
             item {
@@ -481,6 +487,74 @@ private fun PanicScreen(
 }
 
 
+
+
+@Composable
+private fun SimGuardCard() {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val prefs = remember { context.getSharedPreferences("beast_sim", Context.MODE_PRIVATE) }
+    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+    var carrier = ""; var currentHash = ""; var simCount = 0
+    if (hasPerm) {
+        runCatching {
+            val sm = context.getSystemService(SubscriptionManager::class.java)
+            val subs = sm?.activeSubscriptionInfoList ?: emptyList()
+            simCount = subs.size
+            carrier = subs.joinToString(" + ") { it.carrierName?.toString() ?: "SIM" }
+            val raw = subs.joinToString("|") { it.iccId ?: "" }
+            if (raw.isNotBlank()) currentHash = MessageDigest.getInstance("SHA-256")
+                .digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+    }
+    val stored = prefs.getString("sim_hash", "") ?: ""
+    val changed = stored.isNotEmpty() && currentHash.isNotEmpty() && stored != currentHash
+    val armed = stored.isNotEmpty() && stored == currentHash
+    val status = when {
+        !hasPerm -> "SIM GUARD • PERMISSION NEEDED"
+        simCount == 0 -> "SIM GUARD • NO SIM FOUND"
+        changed -> "⚠ SIM CHANGED • SWAP DETECTED"
+        armed -> "SIM GUARD ARMED ✓"
+        else -> "SIM GUARD • NOT ARMED"
+    }
+    val accent = when { changed -> Color(0xFFFF1744); armed -> Color(0xFF00E676); else -> Color(0xFF0096FF) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = if (changed) Color(0xFF4A1014) else Color(0xFF0A1E33)),
+        border = BorderStroke(1.dp, accent)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(status, fontWeight = FontWeight.Bold, color = accent)
+            Text(
+                when {
+                    !hasPerm -> "Allow phone permission so BEAST can fingerprint your SIM card."
+                    simCount == 0 -> "Insert a SIM, then arm SIM Guard."
+                    changed -> "This is not the SIM you armed. If you did not swap it, treat this as stolen."
+                    armed -> "$carrier • $simCount SIM(s) locked to this phone."
+                    else -> "$carrier • $simCount SIM(s) found. Arm it so BEAST knows your real SIM."
+                },
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFD7EFE4)
+            )
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                onClick = {
+                    if (!hasPerm) permLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                    else if (currentHash.isNotEmpty()) {
+                        prefs.edit().putString("sim_hash", currentHash).putString("carrier", carrier).apply()
+                        refresh++
+                    }
+                }
+            ) {
+                Text(
+                    when { !hasPerm -> "ALLOW + ARM SIM"; changed -> "RE-ARM NEW SIM"; armed -> "SIM LOCKED ✓"; else -> "ARM THIS SIM" },
+                    fontWeight = FontWeight.Bold, color = Color.White
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun BeastSplash(onActivate: () -> Unit, onPanic: () -> Unit) {
