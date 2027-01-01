@@ -6,7 +6,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.app.admin.DeviceAdminReceiver
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.telephony.SmsManager
+import android.telephony.SmsMessage
 import android.provider.Settings
 import android.telephony.SubscriptionManager
 import android.view.WindowManager
@@ -373,6 +379,8 @@ private fun PanicScreen(
         }
 
         item { SimGuardCard() }
+        item { DeviceAdminCard() }
+        item { RemoteCommandCard() }
 
         if (hasCam && !panicState.isActive) {
             item {
@@ -495,7 +503,7 @@ private fun SimGuardCard() {
     var refresh by remember { mutableIntStateOf(0) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
     val prefs = remember { context.getSharedPreferences("beast_sim", Context.MODE_PRIVATE) }
-    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+    val hasPerm = refresh >= 0 && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
     var carrier = ""; var currentHash = ""; var simCount = 0
     if (hasPerm) {
         runCatching {
@@ -551,6 +559,122 @@ private fun SimGuardCard() {
                     when { !hasPerm -> "ALLOW + ARM SIM"; changed -> "RE-ARM NEW SIM"; armed -> "SIM LOCKED ✓"; else -> "ARM THIS SIM" },
                     fontWeight = FontWeight.Bold, color = Color.White
                 )
+            }
+        }
+    }
+}
+
+
+class BeastDeviceAdminReceiver : DeviceAdminReceiver()
+
+@Composable
+private fun DeviceAdminCard() {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    val dpm = remember { context.getSystemService(DevicePolicyManager::class.java) }
+    val admin = remember { ComponentName(context, BeastDeviceAdminReceiver::class.java) }
+    val active = refresh >= 0 && dpm?.isAdminActive(admin) == true
+    val accent = if (active) Color(0xFF00E676) else Color(0xFF0096FF)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1E33)),
+        border = BorderStroke(1.dp, accent)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (active) "DEVICE ADMIN ACTIVE ✓" else "DEVICE ADMIN • OFF", fontWeight = FontWeight.Bold, color = accent)
+            Text(
+                if (active) "BEAST PROTECT is locked in. Uninstall is blocked and BEAST can lock this phone."
+                else "Turn this on so BEAST cannot be uninstalled and can lock the phone if stolen.",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFD7EFE4)
+            )
+            if (!active) {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    onClick = {
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "BEAST PROTECT needs Device Admin to block uninstall and lock this phone if stolen.")
+                        }
+                        runCatching { context.startActivity(intent) }
+                        refresh++
+                    }
+                ) { Text("ENABLE DEVICE ADMIN", fontWeight = FontWeight.Bold, color = Color.White) }
+            } else {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C)),
+                    onClick = { runCatching { dpm?.lockNow() } }
+                ) { Text("LOCK PHONE NOW", fontWeight = FontWeight.Bold, color = Color.White) }
+            }
+        }
+    }
+}
+
+
+class BeastSmsReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != "android.provider.Telephony.SMS_RECEIVED") return
+        val bundle = intent.extras ?: return
+        val pdus = bundle.get("pdus") as? Array<*> ?: return
+        val format = bundle.getString("format")
+        for (pdu in pdus) {
+            val msg = SmsMessage.createFromPdu(pdu as ByteArray, format) ?: continue
+            val body = (msg.messageBody ?: "").trim().uppercase()
+            val sender = msg.originatingAddress ?: continue
+            if (!body.startsWith("BEAST1234")) continue
+            abortBroadcast()
+            when {
+                body.contains("LOCK") -> {
+                    val dpm = context.getSystemService(DevicePolicyManager::class.java)
+                    runCatching { dpm?.lockNow() }
+                    runCatching { SmsManager.getDefault().sendTextMessage(sender, null, "BEAST PROTECT: Phone locked.", null, null) }
+                }
+                body.contains("LOCATE") -> {
+                    val lm = context.getSystemService(android.location.LocationManager::class.java)
+                    var best: android.location.Location? = null
+                    runCatching {
+                        for (p in lm.getProviders(true)) {
+                            val l = lm.getLastKnownLocation(p)
+                            if (l != null && (best == null || l.time > best!!.time)) best = l
+                        }
+                    }
+                    val text = if (best != null) "BEAST PROTECT location: https://maps.google.com/?q=${best!!.latitude},${best!!.longitude}"
+                        else "BEAST PROTECT: No GPS fix yet, try again."
+                    runCatching { SmsManager.getDefault().sendTextMessage(sender, null, text, null, null) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteCommandCard() {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    val perms = arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS)
+    val granted = refresh >= 0 && perms.all {
+        ContextCompat.checkSelfPermission(context, it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
+    val accent = if (granted) Color(0xFF00E676) else Color(0xFF0096FF)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1E33)),
+        border = BorderStroke(1.dp, accent)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (granted) "REMOTE COMMANDS ARMED ✓" else "REMOTE COMMANDS • OFF", fontWeight = FontWeight.Bold, color = accent)
+            Text(
+                "From any phone, SMS this phone:\nBEAST1234 LOCK  → locks phone\nBEAST1234 LOCATE  → SMS back GPS location",
+                style = MaterialTheme.typography.bodySmall, color = Color(0xFFD7EFE4)
+            )
+            if (!granted) {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    onClick = { launcher.launch(perms) }
+                ) { Text("ALLOW SMS COMMANDS", fontWeight = FontWeight.Bold, color = Color.White) }
             }
         }
     }
