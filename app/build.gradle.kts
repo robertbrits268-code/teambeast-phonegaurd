@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "za.co.teambeast.phoneguard"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "za.co.teambeast.phoneguard"
