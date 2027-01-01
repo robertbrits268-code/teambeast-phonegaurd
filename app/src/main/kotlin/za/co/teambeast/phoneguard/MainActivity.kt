@@ -1,5 +1,6 @@
 package za.co.teambeast.phoneguard
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -613,6 +614,7 @@ private fun DeviceAdminCard() {
 
 
 class BeastSmsReceiver : BroadcastReceiver() {
+    @SuppressLint("MissingPermission")
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != "android.provider.Telephony.SMS_RECEIVED") return
         val bundle = intent.extras ?: return
@@ -628,7 +630,7 @@ class BeastSmsReceiver : BroadcastReceiver() {
                 body.contains("LOCK") -> {
                     val dpm = context.getSystemService(DevicePolicyManager::class.java)
                     runCatching { dpm?.lockNow() }
-                    runCatching { SmsManager.getDefault().sendTextMessage(sender, null, "BEAST PROTECT: Phone locked.", null, null) }
+                    runCatching { context.getSystemService(SmsManager::class.java)?.sendTextMessage(sender, null, "BEAST PROTECT: Phone locked.", null, null) }
                 }
                 body.contains("LOCATE") -> {
                     val lm = context.getSystemService(android.location.LocationManager::class.java)
@@ -641,7 +643,7 @@ class BeastSmsReceiver : BroadcastReceiver() {
                     }
                     val text = if (best != null) "BEAST PROTECT location: https://maps.google.com/?q=${best!!.latitude},${best!!.longitude}"
                         else "BEAST PROTECT: No GPS fix yet, try again."
-                    runCatching { SmsManager.getDefault().sendTextMessage(sender, null, text, null, null) }
+                    runCatching { context.getSystemService(SmsManager::class.java)?.sendTextMessage(sender, null, text, null, null) }
                 }
             }
         }
@@ -666,7 +668,7 @@ private fun RemoteCommandCard() {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (granted) "REMOTE COMMANDS ARMED ✓" else "REMOTE COMMANDS • OFF", fontWeight = FontWeight.Bold, color = accent)
             Text(
-                "From any phone, SMS this phone:\nBEAST1234 LOCK  → locks phone\nBEAST1234 LOCATE  → SMS back GPS location",
+                "From any phone, SMS this phone:\nBEAST1234 LOCK  → locks phone\nBEAST1234 LOCATE  → SMS back GPS location\nRemote v2",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFD7EFE4)
             )
             if (!granted) {
