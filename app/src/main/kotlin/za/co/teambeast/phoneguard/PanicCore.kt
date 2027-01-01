@@ -386,7 +386,7 @@ class PanicForegroundService : LifecycleService() {
         val wifiLabel = when {
             caps == null -> "Offline"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
-                val ssid = (caps.transportInfo as? WifiInfo)?.ssid?.trim('"')
+                val ssid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) (caps.transportInfo as? WifiInfo)?.ssid?.trim('"') else null
                 if (!ssid.isNullOrBlank() && ssid != "<unknown ssid>") "Wi-Fi ($ssid)" else "Wi-Fi connected"
             }
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
@@ -427,7 +427,7 @@ class PanicForegroundService : LifecycleService() {
             NotificationChannel(CHANNEL_ID, "Panic Emergency Stream", NotificationManager.IMPORTANCE_HIGH)
         )
     }
-
+@SuppressLint("MissingPermission")
     private fun updateNotification(text: String) {
         getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification(text))
     }
