@@ -516,7 +516,7 @@ private fun SimGuardCard() {
             simCount = subs.size
             carrier = subs.joinToString(" + ") { it.carrierName?.toString() ?: "SIM" }
             val raw = subs.joinToString("|") { s ->
-                listOf(s.iccId ?: "", s.subscriptionId.toString(), s.carrierName?.toString() ?: "", s.displayName?.toString() ?: "", s.mccString ?: "", s.mncString ?: "", s.simSlotIndex.toString(), s.countryIso ?: "").joinToString(":")
+                listOf(s.iccId ?: "", s.subscriptionId.toString(), s.carrierName?.toString() ?: "", s.displayName?.toString() ?: "", (if (android.os.Build.VERSION.SDK_INT >= 29) s.mccString ?: "" else s.mcc.toString()), (if (android.os.Build.VERSION.SDK_INT >= 29) s.mncString ?: "" else s.mnc.toString()), s.simSlotIndex.toString(), s.countryIso ?: "").joinToString(":")
             }
             if (raw.isNotBlank()) currentHash = MessageDigest.getInstance("SHA-256")
                 .digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
