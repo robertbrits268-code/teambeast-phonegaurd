@@ -16,6 +16,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,6 +35,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +64,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -99,7 +105,20 @@ class MainActivity : ComponentActivity() {
         runAudit()
 
         setContent {
-            MaterialTheme {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF00D4FF), onPrimary = Color(0xFF001018),
+                    secondary = Color(0xFF00E676), tertiary = Color(0xFFFF9100),
+                    error = Color(0xFFFF1744),
+                    background = Color(0xFF07111C), onBackground = Color.White,
+                    surface = Color(0xFF0D1B2A), onSurface = Color.White,
+                    surfaceVariant = Color(0xFF13263A), onSurfaceVariant = Color(0xFFB9D6E8),
+                    primaryContainer = Color(0xFF0E2920), onPrimaryContainer = Color.White,
+                    secondaryContainer = Color(0xFF3A2A08), onSecondaryContainer = Color.White,
+                    tertiaryContainer = Color(0xFF4A1014), onTertiaryContainer = Color.White,
+                    errorContainer = Color(0xFF4A1014), onErrorContainer = Color.White
+                )
+            ) {
                 val panicState by PanicForegroundService.state.collectAsStateWithLifecycle()
                 var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -113,30 +132,34 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Scaffold(
+                    containerColor = Color(0xFF07111C),
                     topBar = {
                         TopAppBar(
-                            title = { Text(if (selectedTab == 0) "TeamBeast Panic Shield" else "Device Security Audit") },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF0A1A2C), titleContentColor = Color.White),
+                            title = { Text(if (selectedTab == 0) "TeamBeast Panic Shield" else "BEAST SCAN", fontWeight = FontWeight.Bold, color = Color(0xFF00D4FF)) },
                             actions = {
                                 if (selectedTab == 1) {
                                     OutlinedButton(onClick = ::runAudit, enabled = !isScanning, modifier = Modifier.padding(end = 12.dp)) {
-                                        Text(if (isScanning) "Scanning..." else "Re-scan")
+                                        Text(if (isScanning) "Scanning..." else "RE-SCAN", color = Color(0xFF00D4FF), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         )
                     },
                     bottomBar = {
-                        NavigationBar {
+                        NavigationBar(containerColor = Color(0xFF0A1A2C)) {
                             NavigationBarItem(
                                 selected = selectedTab == 0,
                                 onClick = { selectedTab = 0 },
-                                icon = { Text("SOS") },
+                                colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, selectedTextColor = Color(0xFFFF5252), unselectedIconColor = Color(0xFF8FB8CC), unselectedTextColor = Color(0xFF8FB8CC), indicatorColor = Color(0xFF4A1014)),
+                                icon = { Text("SOS", fontWeight = FontWeight.Bold) },
                                 label = { Text("Panic Shield") }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == 1,
                                 onClick = { selectedTab = 1 },
-                                icon = { Text("SCAN") },
+                                colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, selectedTextColor = Color(0xFF00D4FF), unselectedIconColor = Color(0xFF8FB8CC), unselectedTextColor = Color(0xFF8FB8CC), indicatorColor = Color(0xFF0E3A4A)),
+                                icon = { Text("SCAN", fontWeight = FontWeight.Bold) },
                                 label = { Text("Security Audit") }
                             )
                         }
@@ -284,7 +307,8 @@ private fun PanicScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = if (panicState.isActive) Color(0xFF4A1014) else Color(0xFF0E2920))
+                colors = CardDefaults.cardColors(containerColor = if (panicState.isActive) Color(0xFF4A1014) else Color(0xFF0E2920)),
+                border = BorderStroke(1.dp, if (panicState.isActive) Color(0xFFFF1744) else Color(0xFF00E676))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -437,7 +461,7 @@ private fun SecurityScreen(
                     SecurityReport.Level.AT_RISK -> MaterialTheme.colorScheme.tertiaryContainer
                     SecurityReport.Level.COMPROMISED -> MaterialTheme.colorScheme.errorContainer
                 }
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg)) {
+                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg), border = BorderStroke(1.dp, Color(0xFF00D4FF))) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(report.level.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -466,10 +490,16 @@ private fun SecurityScreen(
         }
         val findings = report?.findings.orEmpty()
         items(findings, key = { it.id }) { f ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            val sevColor = when (f.severity.label.uppercase()) {
+                "HIGH", "CRITICAL" -> Color(0xFFFF1744)
+                "MEDIUM" -> Color(0xFFFF9100)
+                else -> Color(0xFF00D4FF)
+            }
+            var showAllApps by remember(f.id) { mutableStateOf(false) }
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A)), border = BorderStroke(1.dp, sevColor)) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
-                        Text(f.severity.label.uppercase(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Surface(color = sevColor, shape = MaterialTheme.shapes.small) {
+                        Text(f.severity.label.uppercase(), modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.Black)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(f.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -479,9 +509,20 @@ private fun SecurityScreen(
                     Text("Recommended: ${f.remediation}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (f.flaggedApps.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
+                        val visibleApps = if (showAllApps) f.flaggedApps else f.flaggedApps.take(8)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            f.flaggedApps.forEach { app ->
-                                AssistChip(onClick = { onOpenAppSettings(app.packageName) }, label = { Text("${app.appName} (${app.packageName})") })
+                            visibleApps.forEach { app ->
+                                AssistChip(onClick = { onOpenAppSettings(app.packageName) }, label = {
+                                    Column {
+                                        Text(app.appName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(app.packageName, fontSize = 10.sp, color = Color(0xFF8FB8CC), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                })
+                            }
+                        }
+                        if (f.flaggedApps.size > 8) {
+                            OutlinedButton(onClick = { showAllApps = !showAllApps }) {
+                                Text(if (showAllApps) "Show less" else "Show all ${f.flaggedApps.size} apps", color = Color(0xFF00D4FF))
                             }
                         }
                     }
