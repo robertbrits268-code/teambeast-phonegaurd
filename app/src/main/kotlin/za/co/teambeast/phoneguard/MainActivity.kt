@@ -258,10 +258,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runAudit() {
+        if (isScanning) return
         isScanning = true
+        android.widget.Toast.makeText(this, "BEAST SCANNING...", android.widget.Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            report = SecurityAuditor(applicationContext).audit()
+            val started = System.currentTimeMillis()
+            val result = SecurityAuditor(applicationContext).audit()
+            val wait = 1400L - (System.currentTimeMillis() - started)
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            report = result
             isScanning = false
+            android.widget.Toast.makeText(this@MainActivity, "SCAN DONE: ${result.score}/100", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -834,6 +841,68 @@ private fun BeastRadar(active: Boolean) {
     }
 }
 
+
+@Composable
+private fun BeastHeartbeat() {
+    val transition = rememberInfiniteTransition(label = "ecg")
+    val phase by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
+        label = "ecgPhase"
+    )
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF021A10)), border = BorderStroke(2.dp, Color(0xFF00E676))) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("♥ BEAST SCANNING", color = Color(0xFF00E676), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text("LIVE", color = Color(0xFFFF1744), fontWeight = FontWeight.Black, fontSize = 13.sp)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Canvas(modifier = Modifier.fillMaxWidth().height(90.dp)) {
+                val mid = size.height / 2f
+                // grid
+                var gx = 0f
+                while (gx < size.width) { drawLine(Color(0xFF00E676).copy(alpha = 0.15f), Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f); gx += 28f }
+                var gy = 0f
+                while (gy < size.height) { drawLine(Color(0xFF00E676).copy(alpha = 0.15f), Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f); gy += 28f }
+                drawLine(Color(0xFF00E676).copy(alpha = 0.4f), Offset(0f, mid), Offset(size.width, mid), strokeWidth = 1.5f)
+                // ECG waveform, two beats across, scrolling
+                fun ecgY(p: Float): Float {
+                    val x = ((p % 0.5f) / 0.5f)
+                    return when {
+                        x < 0.30f -> 0f
+                        x < 0.36f -> -0.12f * ((x - 0.30f) / 0.06f)
+                        x < 0.42f -> -0.12f + 0.12f * ((x - 0.36f) / 0.06f)
+                        x < 0.46f -> 0.18f * ((x - 0.42f) / 0.04f)
+                        x < 0.52f -> 0.18f - 1.18f * ((x - 0.46f) / 0.06f)
+                        x < 0.58f -> -1.0f + 1.35f * ((x - 0.52f) / 0.06f)
+                        x < 0.64f -> 0.35f - 0.35f * ((x - 0.58f) / 0.06f)
+                        x < 0.78f -> -0.22f * kotlin.math.sin(((x - 0.64f) / 0.14f) * PI.toFloat())
+                        else -> 0f
+                    }
+                }
+                val steps = 220
+                var prev: Offset? = null
+                for (i in 0..steps) {
+                    val fx = i / steps.toFloat()
+                    val p = fx + phase
+                    val pt = Offset(fx * size.width, mid + ecgY(p) * size.height * 0.42f)
+                    if (prev != null) {
+                        drawLine(Color(0xFF00E676).copy(alpha = 0.35f), prev, pt, strokeWidth = 9f)
+                        drawLine(Color(0xFF00E676), prev, pt, strokeWidth = 4f)
+                        drawLine(Color.White.copy(alpha = 0.85f), prev, pt, strokeWidth = 1.5f)
+                    }
+                    prev = pt
+                }
+                // leading dot
+                val headY = mid + ecgY(1f + phase) * size.height * 0.42f
+                drawCircle(Color(0xFF00E676).copy(alpha = 0.4f), radius = 14f, center = Offset(size.width - 4f, headY))
+                drawCircle(Color.White, radius = 5f, center = Offset(size.width - 4f, headY))
+            }
+            Text("Checking permissions, apps & network...", color = Color(0xFFD7EFE4), fontSize = 12.sp)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SecurityScreen(
@@ -848,7 +917,7 @@ private fun SecurityScreen(
 ) {
     LazyColumn(modifier = modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF00E676), Color(0xFF065F46), Color(0xFF021A10), Color(0xFF00C853)))), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { BeastLogo() }
-        if (isScanning) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+        if (isScanning) item { BeastHeartbeat() }
         if (report != null) {
             item {
                 val bg = when (report.level) {
